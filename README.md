@@ -13,6 +13,7 @@ Portal com as consultas e ferramentas do dia a dia da Central de Serviços. As p
 | Informações | `informacoes.html` | Guias com botão para copiar a mensagem pronta para o Teams |
 | Central de Acessos | `/acessos` → app Google Apps Script | Acessos dos analistas por cliente e e-mail padrão de solicitação de acesso (abre em nova aba) |
 | Análise de dossiê | `dossie.html` → `api/analisar-dossie.js` | Classificação, CRM, continuidade, SLA e cobrança a partir do histórico com prints |
+| Resumo do histórico | `resumo-historico.html` → `api/resumir-historico.js` | Resume chamados com muitos apontamentos: situação, linha do tempo, pendências e mensagem para o analista no Teams |
 | CRM e SLA | `crm-sla.html` → `api/crm-sla.js` | Atualização de CRM e justificativa de SLA a partir da anotação do analista |
 | Título de chamado | `titulo.html` → `api/gerar-titulo.js` | Título do chamado externo Renner-ServiceNow, com o RITM detectado |
 
@@ -22,6 +23,7 @@ Portal com as consultas e ferramentas do dia a dia da Central de Serviços. As p
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Sim | — |
 | `OPENAI_MODEL_DOSSIE` | Não | `gpt-5-mini` |
+| `OPENAI_MODEL_RESUMO` | Não | `gpt-5-mini` |
 | `OPENAI_MODEL_CRM` | Não | `gpt-4o-mini` |
 | `OPENAI_MODEL_TITULO` | Não | `gpt-4.1-mini` |
 
