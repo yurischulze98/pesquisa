@@ -384,3 +384,9 @@ kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 3px
     html { scroll-behavior: auto; }
     * { transition: none !important; }
 }
+
+/* Resumo do histórico */
+.resumo-assunto { padding: 10px 14px; border-left: 3px solid var(--blue); border-radius: 3px; background: var(--bg); color: var(--text); font-size: .9375rem; font-weight: 500; overflow-wrap: anywhere; }
+.metric-wide { grid-column: 1 / -1; }
+.metric strong { overflow-wrap: anywhere; }
+#resultContent .metric strong { font-size: .9375rem; }

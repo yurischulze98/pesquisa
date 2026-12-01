@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
   "functions": {
     "api/gerar-titulo.js": {
       "maxDuration": 30
@@ -8,6 +9,9 @@
       "maxDuration": 60
     },
     "api/analisar-dossie.js": {
+      "maxDuration": 120
+    },
+    "api/resumir-historico.js": {
       "maxDuration": 120
     }
   },
