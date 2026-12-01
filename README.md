@@ -37,3 +37,7 @@ vercel dev
 ## Central de Acessos
 
 O item **Central de Acessos** do menu leva a `/acessos`, que a Vercel redireciona para o app da Web do Google Apps Script ligado à planilha Acesso_Geral. Para trocar o endereço, edite o `destination` do redirecionamento em `vercel.json` com a URL da implantação (`https://script.google.com/macros/s/.../exec`).
+
+## Extensão "Copiar histórico com imagens"
+
+A pasta `extensao/copiar-historico` tem uma extensão do Chrome/Edge para o Seven Suite que copia o chamado com os prints embutidos, para colar no Análise de dossiê sem o erro "Failed to fetch" do Ctrl+A. Instalação e uso no [README da extensão](extensao/copiar-historico/README.md).

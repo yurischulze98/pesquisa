@@ -1,0 +1,18 @@
+#cs-copiar-historico {
+    position: fixed; right: 18px; bottom: 18px; z-index: 2147483646;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 13px; border: 0; border-radius: 6px;
+    background: #2b78b8; color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+    font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer;
+}
+#cs-copiar-historico:hover { background: #22679f; }
+#cs-copiar-historico:disabled { opacity: .75; cursor: progress; }
+#cs-copiar-historico svg { width: 15px; height: 15px; }
+#cs-copiar-toast {
+    position: fixed; right: 18px; bottom: 62px; z-index: 2147483647; max-width: 360px;
+    padding: 9px 13px; border-left: 3px solid #2e9e5b; border-radius: 4px;
+    background: #1b2430; color: #e8edf3; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#cs-copiar-toast.is-aviso { border-left-color: #d9a23a; }
+#cs-copiar-toast.is-erro { border-left-color: #d9534f; }
