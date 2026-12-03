@@ -166,6 +166,23 @@ textarea{display:block;min-height:260px;resize:vertical;line-height:1.55}
 .muted{color:var(--muted);font-size:.75rem}
 
 /* Compositor */
+.val-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.val-grid{grid-template-columns:minmax(0,1fr)}}
+.val-card{padding:12px 14px;border-radius:var(--radius);background:var(--panel-alt);border-left:3px solid var(--line-strong);font-size:.8125rem}
+:root[data-theme="light"] .val-card{background:var(--bg)}
+.val-card.ok{border-left-color:var(--green)}.val-card.atencao{border-left-color:var(--amber)}.val-card.nunca{border-left-color:var(--red)}
+.val-card .rot{color:var(--muted);font-size:.75rem;display:block}
+.val-card .dt{font-size:1.125rem;font-weight:500;font-variant-numeric:tabular-nums;margin-right:6px}
+.val-acao{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;margin-top:12px}
+.val-acao .button{grid-column:1/-1;justify-self:start}
+.hist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.hist li{display:grid;grid-template-columns:84px minmax(0,1fr);gap:2px 10px;align-items:baseline;font-size:.8125rem}
+.hist .tag{justify-self:start}.hist strong{font-weight:500;font-size:inherit}
+.hist .det{grid-column:2;color:var(--muted);font-size:.75rem}
+.tag-Inclusão{background:var(--green-soft);color:var(--green)}.tag-Alteração{background:var(--amber-soft);color:var(--amber)}
+.tag-Remoção{background:var(--danger-soft);color:var(--danger-text)}.tag-Validação{background:var(--blue-soft);color:var(--blue)}
+.val-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;background:var(--line-strong)}
+.val-dot.ok{background:var(--green)}.val-dot.atencao{background:var(--amber)}.val-dot.nunca{background:var(--red)}
 .compose{padding:14px 16px 16px;border-radius:var(--radius);background:var(--panel-alt)}
 :root[data-theme="light"] .compose{background:var(--bg)}
 :root[data-theme="light"] .compose .float>label{background:var(--bg)}
@@ -666,6 +683,64 @@ function carregar(){
     .getData();
 }
 
+/* ---- validação / histórico ---- */
+const VALIDADE_DIAS = 90; // depois disso a validação aparece em amarelo
+function dataHist(s){
+  const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
+}
+function diasDesde(t){
+  const h = new Date(); h.setHours(0, 0, 0, 0);
+  const d = new Date(t); d.setHours(0, 0, 0, 0);
+  return Math.round((h - d) / 864e5);
+}
+function textoDias(n){ return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : `há ${n} dias`; }
+function soData(s){ return String(s || '').split(' ')[0]; }
+function situacaoValidacao(c){
+  if (!c.validacao) return 'nunca';
+  return diasDesde(c.validacao.quando) > VALIDADE_DIAS ? 'atencao' : 'ok';
+}
+function hojeISO(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function itemHist(x){
+  return `<li><span class="tag tag-${esc(x.tipo)}">${esc(x.tipo)}</span><span>${x.nome ? `<strong>${esc(x.nome)}</strong> · ` : ''}<span class="muted">${esc(String(x.data).replace(/ 00:00$/, ''))}</span></span>
+    ${x.detalhe ? `<span class="det">${esc(x.detalhe)}</span>` : ''}</li>`;
+}
+function htmlValidacao(c){
+  const v = c.validacao, u = c.atualizacao;
+  const desde = c.hist.slice(0, v ? c.hist.indexOf(v) : c.hist.length).filter(x => x.tipo !== 'Validação');
+  const est = c.valEstado;
+  const nAn = new Set(desde.map(x => x.email || x.nome)).size;
+  let h = `<div class="section-heading"><h3>Validação e atualizações</h3><span>Lista de usuários ativos do Pós Vendas</span></div>
+    <div class="val-grid">
+      <div class="val-card ${est}">
+        <span class="rot">Última validação</span>
+        ${v ? `<span class="dt">${esc(soData(v.data))}</span><span class="muted">${textoDias(diasDesde(v.quando))}</span>
+          ${est === 'atencao' ? `<div class="muted" style="margin-top:4px">Mais de ${VALIDADE_DIAS} dias sem validar.</div>` : ''}
+          ${v.detalhe ? `<div class="muted" style="margin-top:4px">${esc(v.detalhe)}</div>` : ''}`
+        : `<span class="dt">Nunca validado</span>`}
+        <div class="val-acao">
+          <div class="float"><label for="valData">Data</label><input id="valData" type="date" value="${hojeISO()}" max="${hojeISO()}"></div>
+          <div class="float"><label for="valObs">Observação (opcional)</label><input id="valObs" placeholder="Ex.: lista enviada pelo Pós Vendas"></div>
+          <button class="button button-primary button-small" id="valBtn">Registrar validação</button>
+        </div>
+      </div>
+      <div class="val-card">
+        <span class="rot">Última atualização</span>
+        ${u ? `<span class="dt">${esc(soData(u.data))}</span><span class="muted">${textoDias(diasDesde(u.quando))}</span>` : `<span class="dt">Sem registro</span>`}
+        <div class="muted" style="margin-top:4px">${desde.length
+          ? `${desde.length} mudança${desde.length > 1 ? 's' : ''} (${nAn} analista${nAn > 1 ? 's' : ''}) ${v ? 'desde a última validação' : 'registrada' + (desde.length > 1 ? 's' : '')}:`
+          : (v ? 'Nenhuma inclusão ou alteração desde a última validação.' : 'As inclusões e alterações feitas pelo site aparecem aqui.')}</div>
+        ${desde.length ? `<ul class="hist">${desde.slice(0, 8).map(itemHist).join('')}</ul>
+          ${desde.length > 8 ? `<div class="muted" style="margin-top:6px">e mais ${desde.length - 8} no histórico abaixo.</div>` : ''}` : ''}
+      </div>
+    </div>`;
+  if (c.hist.length){
+    h += `<details style="margin-top:10px"${S.histAberto ? ' open' : ''} id="histDet"><summary>Histórico completo (${c.hist.length})</summary>
+      <ul class="hist" style="margin-top:10px">${c.hist.map(itemHist).join('')}</ul></details>`;
+  }
+  return h;
+}
+
 function prepararDados(d){
   const map = new Map();
   d.contatos.forEach(c => map.set(norm(c.cliente), { ...c, acessos: [] }));
@@ -676,7 +751,15 @@ function prepararDados(d){
     map.get(k).acessos.push(a);
   });
   const clientes = [...map.values()].sort((a, b) => a.cliente.localeCompare(b.cliente, 'pt'));
-  clientes.forEach(c => { c.tipo = tipoCliente(c); c.tipoExcl = tipoExclusao(c); c.para = emails(c.contato); });
+  clientes.forEach(c => { c.tipo = tipoCliente(c); c.tipoExcl = tipoExclusao(c); c.para = emails(c.contato); c.hist = []; });
+  const porNome = new Map(clientes.map(c => [norm(c.cliente), c]));
+  (d.historico || []).forEach((x, i) => { x.quando = dataHist(x.data); x.seq = i; const c = porNome.get(norm(x.cliente)); if (c) c.hist.push(x); });
+  clientes.forEach(c => {
+    c.hist.sort((a, b) => (b.quando - a.quando) || (b.seq - a.seq)); // mesmo minuto: a linha mais abaixo na planilha é a mais nova
+    c.validacao = c.hist.find(x => x.tipo === 'Validação') || null;
+    c.atualizacao = c.hist.find(x => x.tipo !== 'Validação') || null;
+    c.valEstado = situacaoValidacao(c);
+  });
 
   const an = new Map();
   d.acessos.forEach(a => {
@@ -736,7 +819,7 @@ function renderLeft(){
   const q = norm(S.busca);
   const ehCli = S.tab === 'clientes';
   const lista = ehCli
-    ? S.data.clientes.filter(c => (S.filtro === 'todos' || c.tipo === S.filtro) && (!q || norm(c.cliente).includes(q)))
+    ? S.data.clientes.filter(c => (S.filtro === 'todos' || c.tipo === S.filtro || (S.filtro === 'val' && c.tipo !== 'nn' && c.acessos.length && c.valEstado !== 'ok')) && (!q || norm(c.cliente).includes(q)))
     : S.data.analistas.filter(a => !q || norm(a.nome + ' ' + a.email + ' ' + a.depto).includes(q));
 
   let h = `<div class="panel-heading"><h2>${ehCli ? 'Clientes' : 'Analistas'}</h2><span class="count-badge">${lista.length}</span>
@@ -744,7 +827,7 @@ function renderLeft(){
     <div class="list-tools"><div class="float"><label for="busca">Buscar</label>
       <input id="busca" type="search" autocomplete="off" placeholder="${ehCli ? 'Nome do cliente' : 'Nome, e-mail ou equipe'}" value="${esc(S.busca)}"></div>`;
   if (ehCli){
-    h += '<div class="tabs">' + [['todos','Todos'],['cli','Cliente cria'],['by7','By Seven'],['nn','Não nominal']]
+    h += '<div class="tabs">' + [['todos','Todos'],['cli','Cliente cria'],['by7','By Seven'],['nn','Não nominal'],['val','A validar']]
       .map(([k, l]) => `<button data-f="${k}" class="${S.filtro === k ? 'on' : ''}">${l}</button>`).join('') + '</div>';
   }
   h += '</div>';
@@ -752,7 +835,8 @@ function renderLeft(){
   if (ehCli){
     h += lista.map(c => `
       <div class="item ${S.sel && S.sel.cliente === c.cliente ? 'sel' : ''}" data-i="${S.data.clientes.indexOf(c)}">
-        <div><div class="n">${esc(c.cliente)}</div><div class="s">${c.tipo === 'nn' ? 'Acesso não nominal' : `Cria: ${QUEM[c.tipo]} · Exclui: ${QUEM[c.tipoExcl]}`}</div></div>
+        <div><div class="n">${esc(c.cliente)}</div><div class="s">${c.tipo === 'nn' ? 'Acesso não nominal' : `Cria: ${QUEM[c.tipo]} · Exclui: ${QUEM[c.tipoExcl]}`}</div>
+          <div class="s" title="Última validação"><span class="val-dot ${c.valEstado}"></span>${c.validacao ? 'Validado em ' + esc(soData(c.validacao.data)) : 'Nunca validado'}</div></div>
         ${c.acessos.length ? `<span class="count-badge">${c.acessos.length}</span>` : ''}
       </div>`).join('') || '<div class="empty">Nenhum cliente encontrado</div>';
   } else {
@@ -809,6 +893,7 @@ function htmlCliente(c){
       <dt>Pós Vendas</dt><dd>${chipsPV(c.posVendas) || '<span class="muted">Não preenchido</span>'}</dd>
       ${c.tipo !== 'nn' ? `<dt>Exclusão</dt><dd>${c.tipoExcl === 'by7' ? 'By Seven (chamado interno). No desligamento, este cliente não entra no Cco.' : 'Cliente. No desligamento, os contatos acima recebem o comunicado em Cco.'}</dd>` : ''}
     </dl>`;
+  h += htmlValidacao(c);
 
   // ---- compositor ----
   h += `<div class="section-heading"><h3>Solicitar acesso</h3><span>E-mail padrão</span></div>`;
@@ -1345,6 +1430,7 @@ function irPara(tab){
 }
 
 /* ======================= Eventos ======================= */
+document.addEventListener('toggle', e => { if (e.target.id === 'histDet') S.histAberto = e.target.open; }, true);
 document.addEventListener('click', e => {
   const t = e.target.closest('button, a, .item, .stat') || e.target;
   if (S.tab === 'chamado' && t.closest && t.closest('#left, #right') && t.id !== 'reload') return;
@@ -1409,6 +1495,13 @@ document.addEventListener('click', e => {
       S.novos = [{ nome: '', email: '', depto: '' }]; S.corpoEditado = null;
       toast(`${linhas.length} analista${linhas.length > 1 ? 's' : ''} salvo${linhas.length > 1 ? 's' : ''} em ${c.cliente} e incluído${linhas.length > 1 ? 's' : ''} no e-mail`);
     });
+    return;
+  }
+  if (t.id === 'valBtn'){
+    const data = $('#valData').value, obs = $('#valObs').value.trim();
+    if (data && data > hojeISO()){ toast('A data não pode ser no futuro'); return; }
+    const c = S.sel;
+    chamar('registrarValidacao', { cliente: c.cliente, data, obs }, t, () => toast(`Validação de ${c.cliente} registrada${data && data !== hojeISO() ? ' em ' + data.split('-').reverse().join('/') : ''}`));
     return;
   }
   if (t.id === 'resetCorpo'){ S.corpoEditado = null; atualizarEmail(); return; }

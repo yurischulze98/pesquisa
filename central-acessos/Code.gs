@@ -13,6 +13,7 @@ const CFG = {
   ABA_EQUIPES: 'Equipes',
   ABA_DESLIG: 'Desligamentos',
   ABA_POSVENDAS: 'Pós Vendas',
+  ABA_HIST: 'Histórico',
 };
 
 // Usado quando a aba "Pós Vendas" não existe. Depois de criada, edite por Configurações → Pós Vendas.
@@ -118,6 +119,7 @@ function getData() {
     posVendasLista: lerPosVendas_(ss),
     desligamentos: lerDesligamentos_(ss),
     modelo: lerModelo_(ss),
+    historico: lerHistorico_(ss),
     atualizadoEm: new Date().toISOString(),
   };
 }
@@ -136,6 +138,7 @@ function salvarAcessos(registros) {
   return comTrava_(() => {
     const { sh, col, valores } = abrirBase_();
     const resultado = [];
+    const hist = [];
 
     registros.forEach(r => {
       const i = valores.findIndex((linha, n) => n > 0 &&
@@ -144,10 +147,15 @@ function salvarAcessos(registros) {
 
       if (i > 0) {
         const linha = valores[i];
+        const mudou = [];
+        if (r.nome && limpar_(linha[col.nome]) !== r.nome) mudou.push('Nome: ' + limpar_(linha[col.nome]) + ' → ' + r.nome);
+        if (r.depto && limpar_(linha[col.depto]) !== r.depto) mudou.push('Equipe: ' + (limpar_(linha[col.depto]) || '—') + ' → ' + r.depto);
+        if (r.acesso && limpar_(linha[col.acesso]) !== r.acesso) mudou.push('Status: ' + (limpar_(linha[col.acesso]) || '—') + ' → ' + r.acesso);
         if (r.nome) linha[col.nome] = r.nome;
         if (r.depto) linha[col.depto] = r.depto;
         if (r.acesso) linha[col.acesso] = r.acesso;
         sh.getRange(i + 1, 1, 1, linha.length).setValues([linha]);
+        if (mudou.length) hist.push([limpar_(linha[col.cliente]), 'Alteração', limpar_(linha[col.nome]), r.email, mudou.join(' · ')]);
         resultado.push({ email: r.email, cliente: r.cliente, acao: 'atualizado' });
       } else {
         const linha = new Array(valores[0].length).fill('');
@@ -158,10 +166,12 @@ function salvarAcessos(registros) {
         linha[col.acesso] = r.acesso || 'Aguardando cliente';
         sh.appendRow(linha);
         valores.push(linha);
+        hist.push([linha[col.cliente], 'Inclusão', r.nome, r.email, 'Status: ' + linha[col.acesso]]);
         resultado.push({ email: r.email, cliente: r.cliente, acao: 'criado' });
       }
     });
 
+    registrarHistorico_(hist);
     return resultado;
   });
 }
@@ -182,8 +192,14 @@ function salvarAnalista(dados) {
   return comTrava_(() => {
     const { sh, col, valores } = abrirBase_();
     let alteradas = 0;
+    const hist = [];
     valores.forEach((linha, i) => {
       if (i === 0 || limpar_(linha[col.email]).toLowerCase() !== emailAtual) return;
+      const mudou = [];
+      if (limpar_(linha[col.nome]) !== nome) mudou.push('Nome: ' + limpar_(linha[col.nome]) + ' → ' + nome);
+      if (limpar_(linha[col.email]).toLowerCase() !== email) mudou.push('E-mail: ' + limpar_(linha[col.email]) + ' → ' + email);
+      if (limpar_(linha[col.depto]) !== depto) mudou.push('Equipe: ' + (limpar_(linha[col.depto]) || '—') + ' → ' + (depto || '—'));
+      if (mudou.length) hist.push([limpar_(linha[col.cliente]), 'Alteração', nome, email, mudou.join(' · ')]);
       linha[col.nome] = nome;
       linha[col.email] = email;
       linha[col.depto] = depto;
@@ -191,6 +207,7 @@ function salvarAnalista(dados) {
       alteradas++;
     });
     if (!alteradas) throw new Error('Analista não encontrado na Base de Acessos: ' + emailAtual);
+    registrarHistorico_(hist);
     return { alteradas };
   });
 }
@@ -205,10 +222,15 @@ function removerAcessos(itens) {
   return comTrava_(() => {
     const { sh, col, valores } = abrirBase_();
     const linhas = [];
+    const hist = [];
     valores.forEach((linha, i) => {
-      if (i > 0 && alvo.indexOf(limpar_(linha[col.email]).toLowerCase() + '|' + normalizar_(linha[col.cliente])) !== -1) linhas.push(i + 1);
+      if (i > 0 && alvo.indexOf(limpar_(linha[col.email]).toLowerCase() + '|' + normalizar_(linha[col.cliente])) !== -1) {
+        linhas.push(i + 1);
+        hist.push([limpar_(linha[col.cliente]), 'Remoção', limpar_(linha[col.nome]), limpar_(linha[col.email]).toLowerCase(), 'Removido do cliente']);
+      }
     });
     linhas.reverse().forEach(n => sh.deleteRow(n)); // de baixo para cima, para não deslocar as próximas
+    registrarHistorico_(hist);
     return { removidas: linhas.length };
   });
 }
@@ -264,8 +286,14 @@ function salvarCliente(dados) {
     if (idx > 0) sh.getRange(idx + 1, 1, 1, linha.length).setValues([linha]);
     else sh.appendRow(linha);
 
-    // renomeia na Base de Acessos
+    // renomeia na Base de Acessos e no Histórico
     let renomeadas = 0;
+    if (atual && normalizar_(atual) !== normalizar_(nome)) {
+      const hs = ss.getSheetByName(CFG.ABA_HIST);
+      if (hs) hs.getDataRange().getValues().forEach((l, i) => {
+        if (i > 0 && normalizar_(l[1]) === normalizar_(atual)) hs.getRange(i + 1, 2).setValue(nome);
+      });
+    }
     if (atual && normalizar_(atual) !== normalizar_(nome)) {
       const base = abrirBase_();
       base.valores.forEach((l, i) => {
@@ -390,6 +418,54 @@ function registrarChamadoBy7(dados) {
   return r;
 }
 
+/**
+ * Registra que a lista de usuários ativos do cliente foi conferida (validação com o Pós Vendas).
+ * dados: { cliente, data: 'aaaa-mm-dd' (opcional, padrão hoje), obs }
+ */
+function registrarValidacao(dados) {
+  const cliente = limpar_(dados && dados.cliente);
+  if (!cliente) throw new Error('Cliente não informado.');
+  const tz = Session.getScriptTimeZone() || 'America/Sao_Paulo';
+  let quando = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm');
+  const m = String(dados.data || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) {
+    const hoje = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    if (dados.data > hoje) throw new Error('A data da validação não pode ser no futuro.');
+    if (dados.data !== hoje) quando = m[3] + '/' + m[2] + '/' + m[1] + ' 00:00';
+  }
+  comTrava_(() => {
+    const base = abrirBase_();
+    const ativos = base.valores.filter((l, i) => i > 0 && normalizar_(l[base.col.cliente]) === normalizar_(cliente)).length;
+    registrarHistorico_([[clienteOficial_(cliente), 'Validação', '', '', limpar_(dados.obs) || (ativos + ' registro' + (ativos === 1 ? '' : 's') + ' conferido' + (ativos === 1 ? '' : 's'))]], quando);
+  });
+  return { cliente, data: quando };
+}
+
+/** Grava linhas [cliente, tipo, analista, email, detalhe] na aba Histórico (cria a aba se precisar). */
+function registrarHistorico_(linhas, quando) {
+  if (!linhas || !linhas.length) return;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(CFG.ABA_HIST);
+  if (!sh) {
+    sh = ss.insertSheet(CFG.ABA_HIST);
+    sh.getRange(1, 1, 1, 6).setValues([['Data', 'Cliente', 'Tipo', 'Analista', 'E-mail', 'Detalhe']]);
+    sh.getRange(1, 1, 1, 6).setFontWeight('bold');
+  }
+  const data = quando || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
+  const ultima = sh.getLastRow();
+  sh.getRange(ultima + 1, 1, linhas.length, 6).setNumberFormat('@')
+    .setValues(linhas.map(l => [data].concat(l.map(v => String(v == null ? '' : v)))));
+}
+
+function lerHistorico_(ss) {
+  const sh = ss.getSheetByName(CFG.ABA_HIST);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1)
+    .filter(r => limpar_(r[1]) && limpar_(r[2]))
+    .map(r => ({ data: limpar_(r[0]), cliente: limpar_(r[1]), tipo: limpar_(r[2]), nome: limpar_(r[3]),
+      email: limpar_(r[4]).toLowerCase(), detalhe: limpar_(r[5]) }));
+}
+
 /** Se a aba Status existe e não tem esse status, inclui no fim. */
 function garantirStatus_(nome, cor) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -408,6 +484,7 @@ function garantirStatus_(nome, cor) {
  *   acao "analista" -> { analista: {...} }  -> salvarAnalista
  *   acao "remover"  -> { itens: [{email, cliente}] } -> removerAcessos
  *   acao "cliente"  -> { cliente: {...} }   -> salvarCliente
+ *   acao "validacao" -> { validacao: { cliente, data, obs } } -> registrarValidacao
  * Só funciona numa implantação com acesso "Qualquer pessoa" e com a chave certa.
  */
 function doPost(e) {
@@ -425,6 +502,7 @@ function doPost(e) {
     else if (req.acao === 'config') resposta = salvarConfig(req.config);
     else if (req.acao === 'desligamento') resposta = registrarDesligamento(req.desligamento);
     else if (req.acao === 'chamado') resposta = registrarChamadoBy7(req.chamado);
+    else if (req.acao === 'validacao') resposta = registrarValidacao(req.validacao);
     else throw new Error('Ação desconhecida: ' + req.acao);
 
     resposta = { ok: true, dados: resposta };
